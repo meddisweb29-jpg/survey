@@ -1,4 +1,3 @@
-
 const express = require("express");
 const { Pool } = require("pg");
 const cors = require("cors");
@@ -129,15 +128,40 @@ app.post("/api/submit", async (req, res) => {
   }
 });
 
-// Публично доступно только количество ответов.
+// Публичная статистика без имён и свободных текстовых ответов.
 app.get("/api/stats", async (_req, res) => {
   try {
+    const ids = ["q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8"];
+    const columns = ids.map(id => `answers->'${id}' AS ${id}`).join(", ");
+
     const result = await pool.query(
-      "SELECT COUNT(*)::int AS respondents FROM responses"
+      `SELECT ${columns} FROM responses`
     );
 
+    const questions = {};
+
+    for (const id of ids) {
+      const counts = new Map();
+
+      for (const row of result.rows) {
+        const value = row[id];
+        const values = Array.isArray(value) ? value : [value];
+
+        for (const item of values) {
+          if (typeof item === "string" && item.length > 0) {
+            counts.set(item, (counts.get(item) || 0) + 1);
+          }
+        }
+      }
+
+      questions[id] = {
+        counts: Object.fromEntries(counts)
+      };
+    }
+
     res.json({
-      respondents: result.rows[0].respondents
+      respondents: result.rows.length,
+      questions
     });
 
   } catch (error) {
@@ -214,3 +238,4 @@ initDb()
     console.error("Database initialization failed:", error);
     process.exit(1);
   });
+
